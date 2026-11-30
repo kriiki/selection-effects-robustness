@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.venv/
+# generated results and downloaded data: regenerate with the scripts
+examples/output/
+gwtc_*.csv
