@@ -41,7 +41,7 @@ and agree with these baselines.
 | Mc_det >= 5 / 10 | 0.847 / 0.791 | 0.866 / 0.822 |
 | Drop GW170817 | 0.805 +/- 0.056 | 0.813 +/- 0.057 |
 
-The original analysis (`analyze.py` in the author's earlier session) reported 0.85 (95% bootstrap 0.73 to 0.97)
+The original analysis (`analyze.py`) reported 0.85 (95% bootstrap 0.73 to 0.97)
 and 0.84 for Mc_det < 30 with 41 events; this run gives 0.855 and 0.836 (n=41).
 
 ## Reading it

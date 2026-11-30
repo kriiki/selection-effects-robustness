@@ -4,11 +4,11 @@
     python tools/download_gwtc_confident.py                 # writes gwtc_confident_gwosc.csv
     python tools/download_gwtc_confident.py my_file.csv
 
-Columns written (same names your analyze.py reads): name, run, mc_src, z, dist_mpc, snr  (+ gps, version)
+Columns written (same names the original analyze.py reads): name, run, mc_src, z, dist_mpc, snr  (+ gps, version)
 Runs follow GWOSC releases:  GWTC-1-confident -> O1/O2,  GWTC-2.1-confident -> O3a,  GWTC-3-confident -> O3b.
 Values are GWOSC's posterior medians for the default parameter set, i.e. no hand typing.
 
-It also prints per-run counts and medians next to the numbers in your project summary so you can see
+It also prints per-run counts and medians next to the numbers in the original project summary so you can see
 at once whether this table matches the one you used. Differences are expected to be small but are not
 guaranteed to be zero (e.g. GWTC-2 vs GWTC-2.1 parameter estimates).
 """
@@ -106,7 +106,7 @@ def build(fetch=fetch_catalog):
 
 
 def report(recs, dropped):
-    print(f"\n{len(recs)} events written (your summary: 90).  Dropped for missing values: {len(dropped)}")
+    print(f"\n{len(recs)} events written (expected: 90).  Dropped for missing values: {len(dropped)}")
     for d in dropped:
         print("   -", d)
     print(f"\n{'run':<7}{'n':>4} {'(summary)':>9}{'med dist':>10}{'(summary)':>10}{'med Mc_src*(1+z)':>18}{'(summary)':>10}{'med snr':>9}{'(summary)':>10}")

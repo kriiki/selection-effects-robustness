@@ -23,9 +23,9 @@ rescaling them for a time window would be a guess. Options: use per-run releases
 zenodo:5546676, O4a-only zenodo:16740117, O1+O2+O3 zenodo:5636816; formats not inspected) or derive counts from
 Essick (2021) / Essick (2025). O1/O2 entries are semianalytic and carry no sky position or duty cycle.
 
-## 4. Matching your brief
-Your 90 events are GWTC-1 to GWTC-3, so the matching injection set is probably the **GWTC-3 O1+O2+O3** release
-(zenodo:5636816), not this O4a one. Confirm which one your 0.85 analysis used.
+## 4. Matching the original analysis
+The 90 events in the original analysis are GWTC-1 to GWTC-3, so the matching injection set is probably the **GWTC-3 O1+O2+O3** release
+(zenodo:5636816), not this O4a one. Confirm which one the 0.85 analysis used.
 
 ## 5. Small oddity in the doc
 The Cartesian spin list names `spin2y` twice and omits `spin1y`/`spin1z`; the usage example uses

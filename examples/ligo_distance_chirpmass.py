@@ -1,6 +1,6 @@
-"""Robustness of the distance ~ chirp_mass^slope result (your 90-event GWTC analysis).
+"""Robustness of the distance ~ chirp_mass^slope result (the 90-event GWTC analysis).
 
-Your analysis: least-squares fit of log10(D) on log10(Mc_det), bootstrapped over events (slope 0.85,
+Original analysis: least-squares fit of log10(D) on log10(Mc_det), bootstrapped over events (slope 0.85,
 95% 0.73-0.97; horizon-scaling theory 5/6 = 0.833). No injections or selection correction are used,
 so this is a DATA-ONLY robustness check. It asks: does the exponent survive changing which events
 are used? Theory predicts YES for any SNR threshold or observing-run sensitivity (they rescale the
@@ -8,7 +8,7 @@ horizon but not the exponent), unless the population has an edge or the inspiral
 
 Usage:
   python examples/ligo_distance_chirpmass.py                 # synthetic demo (no edge, then edge)
-  python examples/ligo_distance_chirpmass.py events.csv      # your gwtc_confident.csv
+  python examples/ligo_distance_chirpmass.py events.csv      # e.g. gwtc_confident_gwosc.csv
 Column names are guessed; override with --dist --mc --snr --run --id (see CANDIDATES below).
 Run assignment: a `run` column is used if present; else a GPS column (approximate boundaries, check them).
 """
@@ -53,7 +53,7 @@ def load(path, a):
         out["Mc_det"] = ev[mc].astype(float)
     elif mcs and z:
         out["Mc_det"] = ev[mcs].astype(float) * (1 + ev[z].astype(float))
-        print(f"NOTE: Mc_det = {mcs} x (1+{z}); that is the redshifted (detector-frame) mass, as in your summary.")
+        print(f"NOTE: Mc_det = {mcs} x (1+{z}); that is the redshifted (detector-frame) mass, as in the original analysis.")
     else:
         raise SystemExit(f"need a detector-frame chirp mass, or source chirp mass + redshift; columns: {sorted(cols)}")
     if snr:
@@ -63,7 +63,7 @@ def load(path, a):
     elif gps:
         g = ev[gps].astype(float)
         out["run"] = np.where(g < 1.2e9, "O1/O2", np.where(g < 1.2553e9, "O3a", "O3b"))  # approximate splits
-        print("NOTE: runs assigned from GPS with approximate boundaries; verify against your own run labels.")
+        print("NOTE: runs assigned from GPS with approximate boundaries; verify against run labels you trust.")
     out["id"] = ev[eid] if eid else np.arange(len(out["D"]))
     return Catalogue(events=out, meta={"source": os.path.basename(path)})
 
