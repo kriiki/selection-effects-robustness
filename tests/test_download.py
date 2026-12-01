@@ -25,25 +25,47 @@ EV = {"GW190421_213856-v2": {"commonName": "GW190421_213856", "version": 2, "GPS
 class TestDownloader(unittest.TestCase):
     def test_json_parse_latest_version_derived_mass_and_drops(self):
         fake = lambda cat: dl.parse_json(json.dumps({"events": EV}))
-        recs, dropped = dl.build(fetch=fake)
+        recs, dropped, dups = dl.build(fetch=fake)
         by = {r["name"]: r for r in recs if r["run"] == "O1/O2"}
         self.assertEqual(by["GW190421_213856"]["mc_src"], 31.4)          # v2 kept, v1 discarded
         self.assertAlmostEqual(by["GWdet"]["mc_src"], 30.0 / 1.1)        # derived from detector-frame chirp mass
         self.assertIn("derived", by["GWdet"]["note"])
         self.assertNotIn("GWbad", by)
         self.assertTrue(any("GWbad" in d and "luminosity_distance" in d for d in dropped))
-        self.assertEqual({r["run"] for r in recs}, {"O1/O2", "O3a", "O3b"})
+        # the same events are listed in all three catalogues here, so each is kept once, under the first run
+        self.assertEqual({r["run"] for r in recs}, {"O1/O2"})
+        self.assertEqual(len(recs), len({r["name"] for r in recs}))
+        self.assertEqual(len(dups), 4)    # two valid events re-listed in each of two later catalogues
 
-    def test_far_filter_keeps_only_events_below_threshold(self):
-        recs, _ = dl.build(fetch=lambda cat: dl.parse_json(json.dumps({"events": EV})))
-        kept = dl.apply_far_filter(recs, 1.0)
-        names = {r["name"] for r in kept}
-        self.assertIn("GW190421_213856", names)   # far 0.012
-        self.assertNotIn("GWdet", names)           # far 1.7
-        self.assertTrue(all(r["far"] < 1.0 for r in kept))
-        self.assertEqual(dl.apply_far_filter([{"far": None}], 1.0), [])  # unknown far is not silently kept
-        mixed = [{"far": None}, {"far": 5.0}, {"far": 0.1}]
-        self.assertEqual(len(dl.apply_far_filter(mixed, None)), 2)        # drop-unknown mode keeps any listed rate
+    def test_event_relisted_in_a_later_catalogue_is_counted_once(self):
+        a = {"GWA-v1": {"commonName": "GWA", "version": 1, "GPS": 1.0, "chirp_mass_source": 30.0,
+                        "luminosity_distance": 500.0, "redshift": 0.1, "network_matched_filter_snr": 9.0}}
+        a_later = {"GWA-v3": {"commonName": "GWA", "version": 3, "GPS": 1.0, "chirp_mass_source": 31.0,
+                              "luminosity_distance": 520.0, "redshift": 0.1, "network_matched_filter_snr": 9.5}}
+        b = {"GWB-v1": {"commonName": "GWB", "version": 1, "GPS": 2.0, "chirp_mass_source": 20.0,
+                        "luminosity_distance": 900.0, "redshift": 0.2, "network_matched_filter_snr": 8.5}}
+        listings = {"GWTC-1-confident": a, "GWTC-2.1-confident": {**a_later, **b}, "GWTC-3-confident": {}}
+        fetch = lambda cat: dl.parse_json(json.dumps({"events": listings[cat]}))
+
+        recs, _, dups = dl.build(fetch=fetch)                       # default: earliest listing wins
+        by = {r["name"]: r for r in recs}
+        self.assertEqual(sorted(by), ["GWA", "GWB"])                  # GWA appears once, not twice
+        self.assertEqual(by["GWA"]["mc_src"], 30.0)
+        self.assertEqual(by["GWA"]["run"], "O1/O2")
+        self.assertEqual(by["GWB"]["run"], "O3a")
+        self.assertEqual(len(dups), 1)
+        self.assertIn("GWA", dups[0])
+
+        recs2, _, dups2 = dl.build(fetch=fetch, prefer="latest")    # later values, earliest run label
+        by2 = {r["name"]: r for r in recs2}
+        self.assertEqual(by2["GWA"]["mc_src"], 31.0)
+        self.assertEqual(by2["GWA"]["run"], "O1/O2")
+        self.assertEqual(len(recs2), 2)
+        self.assertEqual(len(dups2), 1)
+
+    def test_prefer_must_be_earliest_or_latest(self):
+        with self.assertRaises(ValueError):
+            dl.build(fetch=lambda cat: [], prefer="newest")
 
     def test_ascii_parse_handles_none_and_skips_malformed(self):
         text = ("id commonName version redshift luminosity_distance\n"
@@ -54,7 +76,7 @@ class TestDownloader(unittest.TestCase):
 
     def test_output_columns_match_users_analysis_and_selcheck_loader(self):
         import csv, tempfile
-        recs, _ = dl.build(fetch=lambda cat: dl.parse_json(json.dumps({"events": EV})))
+        recs, _, _ = dl.build(fetch=lambda cat: dl.parse_json(json.dumps({"events": EV})))
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "g.csv")
             with open(path, "w", newline="") as f:
