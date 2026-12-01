@@ -1,6 +1,6 @@
 # selection-effects-robustness
 
-# selection-effects-robustness
+![tests](https://github.com/kriiki/selection-effects-robustness/actions/workflows/tests.yml/badge.svg)
 
 Python package and import name: `selcheck`.
 
@@ -10,7 +10,7 @@ A small, tested Python toolkit for robustness checks on astronomical catalogues 
 **Status: v0.1 research prototype.** Validated on synthetic catalogues with known answers, and run on real public data: it
 reproduces a 90-event gravitational-wave distance ~ chirp-mass slope of 0.855 ± 0.054 and shows it is stable under
 observing-run, SNR and chirp-mass cuts (`docs/RESULTS_gwtc_reproduction.md`). **Not yet done:** selection correction with real
-LVK or Kepler injection sets, and any check of novelty beyond the neighbours listed under *Related work*.
+LVK or Kepler injection sets, and a full literature review (see *Related work*).
 
 ## Quickstart (Windows PowerShell)
 1. Download the repository (**Code → Download ZIP**), extract it, and open PowerShell **inside the folder that contains
@@ -153,21 +153,25 @@ Anything with signature `f(cat: Catalogue) -> (estimate, uncertainty)`. Cuts han
 selcheck was built after checking only a few neighbours; this is not a full literature review.
 * **RobustiPy** (Oxford; specification search, bootstrap, model averaging; tabular regression with covariate choices), **Boba**, the R
   **multiverse** package and specification-curve analysis: general robustness and multiverse tools. selcheck's difference is that a cut
-  also transforms the selection model; whether RobustiPy can do that is untested (`docs/WEEK1_ROBUSTIPY_PROTOCOL.md`).
+  also transforms the selection model. RobustiPy 1.0.4 was tested on 30 November 2026 (`docs/WEEK1_ROBUSTIPY_PROTOCOL.md`). In the
+  interface tested, it has no hook for a custom estimator and takes a single DataFrame, so a cut cannot also change an injection
+  table. Time cuts and drop-one need manual loops. It does bootstrap over rows and reproduces the GWTC slope (0.846 against 0.855).
+  It remains the better tool for choosing control variables. Boba and the R package were not tested.
 * **GaiaUnlimited** (`github.com/gaia-unlimited/gaiaunlimited`; Castro Ginard et al. 2023, A&A 677, A37) builds the selection function of
   *subsets* of the Gaia catalogue defined by cuts on catalogue fields. Same underlying idea (a subset needs its own selection function)
   for Gaia; selcheck targets gravitational-wave and exoplanet catalogues with injections.
-* Gravitational-wave population work: Corelli et al. 2026 (arXiv:2603.00239) bootstrap data segments that contain both detected
-  events and sensitivity injections to measure catalogue variance in population fits (as I read the abstract). That already resamples
-  the selection model together with the events, so the overlap with selcheck's core idea is substantial. selcheck's cuts are analyst-chosen
+* Gravitational-wave population work: Corelli et al. 2026 (arXiv:2603.00239) bootstrap observing-time segments that contain both detected
+  events and sensitivity injections to measure catalogue variance in hierarchical population fits (read from the paper's abstract and
+  method summary, not a full reading). That already resamples the selection model together with the events, so the overlap with selcheck's core idea
+  is substantial. selcheck's cuts are analyst-chosen
   deterministic subsets (run, threshold, drop-one), not resampled segments, and are applied to scaling-relation checks. Essick et al. 2022
   (arXiv:2109.00418) show leave-one-out tests are biased for extreme events.
 * Not the same thing: **stability selection** (Meinshausen & Bühlmann), a method for choosing predictors in a statistical model.
 
 ## Roadmap
-RobustiPy test with written pass/fail criteria; weighted-injection selection model and GWTC-3 O1+O2+O3 injection adapter; Kepler DR25
+Done: RobustiPy test (see Related work). Next: weighted-injection selection model and GWTC-3 O1+O2+O3 injection adapter; Kepler DR25
 completeness adapter; light EPTA quantity; a formally defined sensitivity score; propagating GWOSC posterior uncertainties into the
-distance–chirp-mass fit; optional RobustiPy backend.
+distance–chirp-mass fit; optional RobustiPy backend for choosing control variables (check the GPLv3 licence first).
 
 ## Example output (synthetic data, known answer)
 Same estimator and cuts, two simulated catalogues. First: the horizon law holds, so the slope stays near 5/6 under every cut.
@@ -176,6 +180,9 @@ Second: the population has an edge, so the slope drifts with the cuts and the to
 ![horizon law holds](docs/figures/synthetic_horizon_holds.png)
 ![horizon law broken](docs/figures/synthetic_horizon_broken.png)
 
+## License
+MIT. See `LICENSE`.
+
 ## References
 Essick et al. 2022 (leave-one-out bias for extremal events); Corelli et al. 2026, arXiv:2603.00239; RobustiPy, Valdenegro Ibarra et al.,
-arXiv:2506.19958; Castro Ginard et al. 2023, A&A 677, A37; Kepler DR25 completeness, arXiv:2010.04796. 
+arXiv:2506.19958; Castro Ginard et al. 2023, A&A 677, A37; Kepler DR25 completeness, arXiv:2010.04796.
