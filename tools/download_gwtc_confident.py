@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Rebuild gwtc_confident.csv from GWOSC (run this on YOUR computer; needs internet, no extra packages).
+"""Rebuild gwtc_confident.csv from GWOSC (run on YOUR computer; needs internet, no extra packages).
 
-    python tools/download_gwtc_confident.py                 # writes gwtc_confident_gwosc.csv
+    python tools/download_gwtc_confident.py                    # writes gwtc_confident_gwosc.csv
     python tools/download_gwtc_confident.py my_file.csv
+    python tools/download_gwtc_confident.py --prefer latest    # use the newest listing's values for re-listed events
 
-Columns written (same names the original analyze.py reads): name, run, mc_src, z, dist_mpc, snr  (+ gps, version)
+Columns written (same names an analyze.py-style script reads): name, run, mc_src, z, dist_mpc, snr, far, p_astro, gps, version, note
 Runs follow GWOSC releases:  GWTC-1-confident -> O1/O2,  GWTC-2.1-confident -> O3a,  GWTC-3-confident -> O3b.
-Values are GWOSC's posterior medians for the default parameter set, i.e. no hand typing.
 
-It also prints per-run counts and medians next to the numbers in the original project summary so you can see
-at once whether this table matches the one you used. Differences are expected to be small but are not
-guaranteed to be zero (e.g. GWTC-2 vs GWTC-2.1 parameter estimates).
+IMPORTANT: GWOSC's GWTC-2.1-confident list re-lists ten O1/O2 events (GW150914 ... GW170823) with updated
+parameters. This script keeps ONE row per event name across all three catalogues (the run label stays with the
+earliest catalogue). --prefer earliest (default) keeps the first listing's values (GWTC-1 era for those ten);
+--prefer latest takes the later listing's values instead. Comparing the two is a version-sensitivity check.
+Expected result: 90 unique events = 11 (O1/O2) + 44 (O3a) + 35 (O3b).
 """
 import csv
 import json
@@ -19,8 +21,9 @@ import sys
 import urllib.request
 
 CATALOGS = [("GWTC-1-confident", "O1/O2"), ("GWTC-2.1-confident", "O3a"), ("GWTC-3-confident", "O3b")]
-EXPECTED = {"O1/O2": (11, 990, 27.0, 13.1), "O3a": (44, 2080, 37.3, 11.4), "O3b": (35, 1620, 30.0, 10.4)}  # summary
+EXPECTED = {"O1/O2": (11, 990, 27.0, 13.1), "O3a": (44, 2080, 37.3, 11.4), "O3b": (35, 1620, 30.0, 10.4)}  # from the original summary
 BASE = "https://gwosc.org/eventapi"
+COLS = ["name", "run", "mc_src", "z", "dist_mpc", "snr", "far", "p_astro", "gps", "version", "note"]
 
 
 def _get(url):
@@ -89,8 +92,11 @@ def to_record(r, run):
             "gps": _num(r.get("GPS")), "version": _num(r.get("version")), "note": note}, None
 
 
-def build(fetch=fetch_catalog):
-    recs, dropped = [], []
+def build(fetch=fetch_catalog, prefer="earliest"):
+    """Returns (records, dropped_for_missing_values, duplicates). One record per event name across ALL catalogues."""
+    if prefer not in ("earliest", "latest"):
+        raise ValueError("prefer must be 'earliest' or 'latest'")
+    recs, dropped, dups, seen = [], [], [], {}
     for cat, run in CATALOGS:
         best = {}
         for r in fetch(cat):
@@ -99,15 +105,29 @@ def build(fetch=fetch_catalog):
                 dropped.append(why)
                 continue
             old = best.get(rec["name"])
-            if old is None or (rec["version"] or 0) >= (old["version"] or 0):   # keep the latest version
+            if old is None or (rec["version"] or 0) >= (old["version"] or 0):   # latest version within a catalogue
                 best[rec["name"]] = rec
-        recs += sorted(best.values(), key=lambda x: x["gps"] or 0)
-    return recs, dropped
+        for rec in sorted(best.values(), key=lambda x: x["gps"] or 0):
+            old = seen.get(rec["name"])
+            if old is None:
+                seen[rec["name"]] = rec
+                recs.append(rec)
+            else:
+                dups.append(f"{rec['name']} (listed in {old['run']} and again in {cat})")
+                if prefer == "latest":      # take the later listing's values, keep the earliest run label
+                    run0 = old["run"]
+                    old.update(rec)
+                    old["run"] = run0
+                    old["note"] = (old["note"] + f" values from {cat} listing").strip()
+    return recs, dropped, dups
 
 
-def report(recs, dropped):
-    print(f"\n{len(recs)} events written (expected: 90).  Dropped for missing values: {len(dropped)}")
+def report(recs, dropped, dups):
+    print(f"\n{len(recs)} unique events written (original summary: 90).  Dropped for missing values: {len(dropped)}")
     for d in dropped:
+        print("   -", d)
+    print(f"Events listed in more than one catalogue, kept once: {len(dups)}")
+    for d in dups:
         print("   -", d)
     print(f"\n{'run':<7}{'n':>4} {'(summary)':>9}{'med dist':>10}{'(summary)':>10}{'med Mc_src*(1+z)':>18}{'(summary)':>10}{'med snr':>9}{'(summary)':>10}")
     for run, (n0, d0, m0, s0) in EXPECTED.items():
@@ -121,50 +141,21 @@ def report(recs, dropped):
         print(f"{run:<7}{len(rs):>4} {n0:>9}{md:>10.0f}{d0:>10}{mm:>18.1f}{m0:>10}{ms:>9.1f}{s0:>10}")
 
 
-COLS = ["name", "run", "mc_src", "z", "dist_mpc", "snr", "far", "p_astro", "gps", "version", "note"]
-
-
-def apply_far_filter(recs, far_max=None):
-    """far_max given: keep events with a listed false alarm rate below it (1/yr).
-    far_max None: keep every event that HAS a listed rate (drops only those with none listed)."""
-    return [r for r in recs if r["far"] is not None and (far_max is None or r["far"] < far_max)]
-
-
-def far_summary(recs):
-    print("\nevents per run by false alarm rate (1/yr), as given by GWOSC:")
-    for run in EXPECTED:
-        rs = [r for r in recs if r["run"] == run]
-        known = [r for r in rs if r["far"] is not None]
-        print(f"  {run:<6} total {len(rs):>3} | far<1: {sum(r['far'] < 1 for r in known):>3} | far<2: "
-              f"{sum(r['far'] < 2 for r in known):>3} | far unknown: {len(rs) - len(known)}")
-
-
 def main():
     import argparse
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out", nargs="?", default="gwtc_confident_gwosc.csv")
-    ap.add_argument("--far-max", type=float, default=None,
-                    help="keep only events with a listed false alarm rate below this (per year). NOTE: --far-max 1 "
-                         "did NOT reproduce the summary's counts (O3b fell to 24, not 35)")
-    ap.add_argument("--drop-unknown-far", action="store_true",
-                    help="drop only events whose false alarm rate GWOSC does not list (10 in O3a); "
-                         "check whether the O3a medians then match the summary (2080 Mpc, 37.3, 11.4)")
+    ap.add_argument("--prefer", choices=["earliest", "latest"], default="earliest",
+                    help="for events listed in several catalogues, whose parameter values to keep (default: earliest)")
     a = ap.parse_args()
-    recs, dropped = build()
-    far_summary(recs)
-    if a.far_max is not None:
-        recs = apply_far_filter(recs, a.far_max)
-        print(f"\nkept events with far < {a.far_max}/yr")
-    elif a.drop_unknown_far:
-        recs = apply_far_filter(recs, None)
-        print("\nkept events that have a listed false alarm rate (dropped those with none)")
+    recs, dropped, dups = build(prefer=a.prefer)
     with open(a.out, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(COLS)
         for r in recs:
             w.writerow([r[k] for k in COLS])
-    report(recs, dropped)
-    print(f"\nwrote {a.out}")
+    report(recs, dropped, dups)
+    print(f"\nwrote {a.out}  (prefer={a.prefer})")
 
 
 if __name__ == "__main__":
